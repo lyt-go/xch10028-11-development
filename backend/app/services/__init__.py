@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from app.services.base import BaseModuleService
+from app.services.audience_sharing import AudienceSharingService, PreviewPassService
 from app.services.site_register import SiteRegisterService
 from app.services.trench_layout import TrenchLayoutService
 from app.services.stratum_record import StratumRecordService
@@ -40,6 +41,8 @@ SERVICES: dict[str, BaseModuleService] = {
     "academic_paper": AcademicPaperService(),
     "cooperation_team": CooperationTeamService(),
     "public_outreach": PublicOutreachService(),
+    "audience_sharing": AudienceSharingService(),
+    "preview_pass": PreviewPassService(),
 }
 
 

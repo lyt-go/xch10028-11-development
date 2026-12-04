@@ -216,6 +216,107 @@ def dating_summary() -> dict[str, Any]:
     return svc.dating_summary()
 
 
+# --- 受众共享权限 / 预展照片通行回执 ---
+
+
+def _sharing_service():
+    svc = service_for("audience_sharing")
+    if svc is None:
+        raise HTTPException(status_code=500, detail="受众共享权限服务未注册")
+    return svc
+
+
+@app.get("/api/preview-pass/verify")
+def verify_preview_pass(
+    pass_no: str | None = None, pass_id: int | None = None
+) -> dict[str, Any]:
+    """摄影归档按预展照片通行回执核实交付范围。"""
+    return _sharing_service().verify_pass(pass_no=pass_no, pass_id=pass_id)
+
+
+@app.get("/api/preview-pass/{pass_no}")
+def preview_pass_receipt(pass_no: str) -> dict[str, Any]:
+    return _sharing_service().verify_pass(pass_no=pass_no)
+
+
+@app.get("/api/audience-sharing/{sharing_id}/capabilities")
+def audience_sharing_capabilities(sharing_id: int) -> dict[str, Any]:
+    """编辑此刻还能办什么（角色只影响说明文案，权限判断在后端）。"""
+    return _sharing_service().editor_capabilities(sharing_id)
+
+
+@app.get("/api/audience-sharing/{sharing_id}/delivery")
+def audience_sharing_delivery(
+    sharing_id: int, notification_no: str, recipient: str
+) -> dict[str, Any]:
+    """核对领取人是否还能看到事先获准的交付内容（不产生交付）。"""
+    svc = _sharing_service()
+    sharing = store.find("audience_sharing", sharing_id)
+    if sharing is None:
+        raise HTTPException(status_code=404, detail=f"受众共享权限 {sharing_id} 不存在")
+    if str(sharing.get("通知编号")) != notification_no and \
+            notification_no not in [str(item) for item in (sharing.get("已受理通知") or [])]:
+        raise HTTPException(status_code=409, detail="另一场预展的邀请不能借用")
+    return svc.delivery_status(notification_no=notification_no, recipient=recipient)
+
+
+@app.get("/api/audience-sharing/notification-audit/{outreach_id}")
+def notification_audit(outreach_id: int) -> dict[str, Any]:
+    """制作人查先前通知的受众与实际交付预览号；撤回不抹去沟通。"""
+    return _sharing_service().notification_audit(outreach_id)
+
+
+@app.get("/api/audience-sharing/application/{outreach_id}")
+def audience_sharing_application(outreach_id: int) -> dict[str, Any]:
+    """公众传播用原申请继续审看，附回执可用内容或暂停原因。"""
+    return _sharing_service().review_application(outreach_id)
+
+
+@app.get("/api/outreach-review/{outreach_id}")
+def outreach_review(outreach_id: int) -> dict[str, Any]:
+    svc = service_for("public_outreach")
+    if svc is None:
+        raise HTTPException(status_code=500, detail="传播服务未注册")
+    return svc.review_for_public(outreach_id)
+
+
+@app.get("/api/outreach-notifications/{outreach_id}")
+def outreach_notifications(outreach_id: int) -> dict[str, Any]:
+    svc = service_for("public_outreach")
+    if svc is None:
+        raise HTTPException(status_code=500, detail="传播服务未注册")
+    return svc.notification_audit(outreach_id)
+
+
+@app.post("/api/preview-pass/deliver")
+def deliver_preview(body: dict[str, Any]) -> dict[str, Any]:
+    """受邀讲解员凭已受理通知领取预展照片：只回预展号，不回原片或存储路径。"""
+    svc = _sharing_service()
+    return svc.deliver(
+        notification_no=str(body.get("通知编号") or body.get("notification_no") or ""),
+        recipient=str(body.get("讲解员") or body.get("recipient") or ""),
+        outreach=body.get("预展") or body.get("outreach"),
+        pass_no=body.get("回执编号") or body.get("pass_no"),
+    )
+
+
+@app.get("/api/photography-log/{entry_id}/original")
+def photography_original(entry_id: int) -> dict[str, Any]:
+    """馆内原片取用；撤权后原片与原始路径均不可获取。"""
+    svc = service_for("photography_log")
+    if svc is None:
+        raise HTTPException(status_code=500, detail="摄影服务未注册")
+    return svc.original_asset(entry_id)
+
+
+@app.get("/api/photography-log/{entry_id}/storage-path")
+def photography_storage_path(entry_id: int) -> dict[str, Any]:
+    svc = service_for("photography_log")
+    if svc is None:
+        raise HTTPException(status_code=500, detail="摄影服务未注册")
+    return svc.storage_path(entry_id)
+
+
 # 资源路由含 /api/{module}，必须放在固定路径之后注册，
 # 否则固定路径会被动态路径抢先匹配。
 for module in ROUTERS:

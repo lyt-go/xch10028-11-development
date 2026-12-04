@@ -62,7 +62,11 @@ class BaseModuleService:
         rows = store.rows(self.MODULE)
         entry = {"id": max((int(row.get("id", 0)) for row in rows), default=0) + 1}
         entry.update({field: values.get(field) for field in self.LIST_FIELDS})
-        entry["status"] = self.STATUS_ORDER[0]
+        # 登记时一并带上状态、许可、审批等附加字段，供动线后续核验。
+        for field, value in values.items():
+            if field not in entry and field != "id" and not str(field).startswith("_"):
+                entry[field] = value
+        entry["status"] = values.get("status") or self.STATUS_ORDER[0]
         entry["pending"] = True
         entry["abnormal"] = False
         rows.append(entry)

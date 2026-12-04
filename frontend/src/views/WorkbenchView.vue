@@ -76,6 +76,34 @@
       </div>
     </section>
 
+    <!-- 预展照片通行回执核对 (audience_sharing / preview_pass) -->
+    <section v-if="meta.key === 'audience_sharing' || meta.key === 'preview_pass'" class="viz-section">
+      <h3>预展照片通行回执</h3>
+      <form class="filter-bar" @submit.prevent="checkDelivery">
+        <label class="filter-item">
+          <span>通知编号</span>
+          <input v-model="previewQuery.notificationNo" data-testid="preview-notification" placeholder="如 OUT-391" />
+        </label>
+        <label class="filter-item">
+          <span>领取人</span>
+          <input v-model="previewQuery.recipient" data-testid="preview-recipient" placeholder="讲解员姓名" />
+        </label>
+        <label v-if="meta.key === 'audience_sharing'" class="filter-item">
+          <span>共享权限 ID</span>
+          <input v-model="previewQuery.sharingId" data-testid="preview-sharing-id" placeholder="如 1" />
+        </label>
+        <label v-if="meta.key === 'preview_pass'" class="filter-item">
+          <span>回执编号</span>
+          <input v-model="previewQuery.passNo" data-testid="preview-pass-no" placeholder="如 PASS-OUT-391-1" />
+        </label>
+        <button class="btn" data-testid="preview-check" type="submit">核对可领取内容</button>
+        <button v-if="meta.key === 'audience_sharing'" class="btn primary" data-testid="preview-deliver" type="button" @click="claimPreview">领取预展预览号</button>
+      </form>
+      <div v-if="previewResult" class="preview-result" data-testid="preview-result">
+        <pre>{{ previewResult }}</pre>
+      </div>
+    </section>
+
     <p class="status-legend">
       <span v-for="item in statusSummary" :key="item.status" class="legend-item">{{ item.status }}：{{ item.count }}</span>
     </p>
@@ -136,8 +164,12 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import {
   createEntry,
+  deliverPreview,
   downloadEntries,
+  fetchDeliveryStatus,
+  fetchPreviewPass,
   fetchRestorationProgress,
+  fetchSharingCapabilities,
   fetchStratumProfile,
   fetchTrenchGrid,
   listEntries,
@@ -162,11 +194,56 @@ const trenchGrid = ref<any[]>([])
 const stratumProfile = ref<any[]>([])
 const restorationData = ref<any>()
 
-const stats = computed(() => [
-  { label: meta.metrics[0], value: total.value },
-  { label: meta.metrics[1], value: rows.value.filter((row) => row.status === meta.statuses[1]).length },
-  { label: meta.metrics[2], value: rows.value.filter((row) => row.status === (meta.statuses.includes('已确认') ? '已确认' : meta.statuses[meta.statuses.length - 1])).length },
-])
+const stats = computed(() => {
+  // 指标名里含某个状态名时按该状态计数；否则首位指标取记录总数。
+  const countFor = (label: string, index: number) => {
+    if (index === 0) return total.value
+    const matched = meta.statuses.find((status) => label.includes(status))
+    const fallback = matched ?? meta.statuses[index] ?? meta.statuses[meta.statuses.length - 1]
+    return rows.value.filter((row) => row.status === fallback).length
+  }
+  return meta.metrics.map((label, index) => ({ label, value: countFor(label, index) }))
+})
+
+// 预展照片通行回执核对
+const previewQuery = ref({ notificationNo: '', recipient: '', sharingId: '', passNo: '' })
+const previewResult = ref('')
+
+async function checkDelivery() {
+  errorMessage.value = ''
+  previewResult.value = ''
+  try {
+    if (meta.key === 'preview_pass') {
+      previewResult.value = JSON.stringify(
+        await fetchPreviewPass(previewQuery.value.passNo || previewQuery.value.notificationNo), null, 2)
+      return
+    }
+    const sharingId = Number(previewQuery.value.sharingId)
+    if (!sharingId) throw new Error('请填写共享权限 ID')
+    const result = await fetchDeliveryStatus(
+      sharingId, previewQuery.value.notificationNo, previewQuery.value.recipient)
+    const caps = await fetchSharingCapabilities(sharingId)
+    previewResult.value = JSON.stringify({ 领取人核对: result, 编辑权限: caps }, null, 2)
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '核对失败'
+  }
+}
+
+async function claimPreview() {
+  errorMessage.value = ''
+  previewResult.value = ''
+  try {
+    const result = await deliverPreview({
+      通知编号: previewQuery.value.notificationNo,
+      讲解员: previewQuery.value.recipient,
+    })
+    previewResult.value = JSON.stringify(result, null, 2)
+    if (!result.ok) throw new Error(String(result.message || '领取失败'))
+    await reload()
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '领取失败'
+  }
+}
 const statusSummary = computed(() =>
   meta.statuses.map((status) => ({ status, count: rows.value.filter((row) => String(row.status) === status).length })),
 )
@@ -308,4 +385,6 @@ onMounted(() => {
 .ri-type { color: #888; min-width: 60px; }
 .ri-method { color: #555; flex: 1; }
 .ri-status { font-size: 11px; color: #1976d2; }
+.preview-result { margin-top: 10px; background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 10px; max-height: 320px; overflow: auto; }
+.preview-result pre { margin: 0; font-size: 12px; line-height: 1.5; white-space: pre-wrap; word-break: break-all; }
 </style>

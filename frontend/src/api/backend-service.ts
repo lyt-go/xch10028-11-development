@@ -87,3 +87,48 @@ export function fetchRestorationProgress() {
     '/api/restoration-progress',
   )
 }
+
+// ---- 受众共享权限 / 预展照片通行回执 ----
+
+export async function deliverPreview(body: {
+  通知编号: string
+  讲解员: string
+  预展?: string
+  回执编号?: string
+}): Promise<Record<string, any>> {
+  const response = await request('/api/preview-pass/deliver', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+  return await response.json()
+}
+
+export function fetchPreviewPass(passNo: string) {
+  return fetchJson<Record<string, any>>(
+    `/api/preview-pass/verify?pass_no=${encodeURIComponent(passNo)}`,
+  )
+}
+
+export function fetchSharingCapabilities(sharingId: number) {
+  return fetchJson<Record<string, any>>(
+    `/api/audience-sharing/${sharingId}/capabilities`,
+  )
+}
+
+export function fetchDeliveryStatus(sharingId: number, notificationNo: string, recipient: string) {
+  return fetchJson<Record<string, any>>(
+    `/api/audience-sharing/${sharingId}/delivery?notification_no=${encodeURIComponent(notificationNo)}&recipient=${encodeURIComponent(recipient)}`,
+  )
+}
+
+export function fetchNotificationAudit(outreachId: number) {
+  return fetchJson<Record<string, any>>(
+    `/api/outreach-notifications/${outreachId}`,
+  )
+}
+
+export function fetchOutreachReview(outreachId: number) {
+  return fetchJson<Record<string, any>>(
+    `/api/outreach-review/${outreachId}`,
+  )
+}
